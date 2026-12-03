@@ -34,6 +34,7 @@ import com.google.maps.model.LatLng;
 import com.google.maps.model.LocationType;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import okhttp3.Headers;
@@ -1211,6 +1212,78 @@ public class GeocodingApiTest {
     }
   }
 
+  @Test
+  public void testEnableAddressDescriptorIsIdempotentAcrossToggles() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(simpleGeocodeResponse)) {
+      GeocodingApi.newRequest(sc.context)
+          .address("Sydney")
+          .enableAddressDescriptor(true)
+          .enableAddressDescriptor(false)
+          .enableAddressDescriptor(true)
+          .enableAddressDescriptor(true)
+          .await();
+
+      sc.assertParamValues(Collections.singletonList("ADDRESS_DESCRIPTORS"), "extra_computations");
+    }
+  }
+
+  @Test
+  public void testDisableAddressDescriptorDoesNotSendEmptyParameter() throws Exception {
+    for (boolean initiallyEnabled : new boolean[] {false, true}) {
+      try (LocalTestServerContext sc = new LocalTestServerContext(simpleGeocodeResponse)) {
+        GeocodingApiRequest request = GeocodingApi.newRequest(sc.context).address("Sydney");
+        if (initiallyEnabled) {
+          request.enableAddressDescriptor(true);
+        }
+        request.enableAddressDescriptor(false).await();
+
+        sc.assertParamValues(Collections.emptyList(), "extra_computations");
+        sc.assertParamValues(Collections.emptyList(), "enable_address_descriptor");
+      }
+    }
+  }
+
+  @Test
+  public void testEnableAddressDescriptorPreservesExistingComputations() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(simpleGeocodeResponse)) {
+      GeocodingApi.newRequest(sc.context)
+          .address("Sydney")
+          .custom("extra_computations", "test-computation")
+          .enableAddressDescriptor(true)
+          .await();
+
+      sc.assertParamValues(
+          Arrays.asList("test-computation", "ADDRESS_DESCRIPTORS"), "extra_computations");
+    }
+  }
+
+  @Test
+  public void testDisableAddressDescriptorPreservesOtherComputations() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(simpleGeocodeResponse)) {
+      GeocodingApi.newRequest(sc.context)
+          .address("Sydney")
+          .custom("extra_computations", "test-computation")
+          .enableAddressDescriptor(true)
+          .enableAddressDescriptor(false)
+          .await();
+
+      sc.assertParamValues(Collections.singletonList("test-computation"), "extra_computations");
+    }
+  }
+
+  @Test
+  public void testDescriptorHelperRecognizesCustomComputation() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(simpleGeocodeResponse)) {
+      GeocodingApi.newRequest(sc.context)
+          .address("Sydney")
+          .custom("extra_computations", "ADDRESS_DESCRIPTORS")
+          .enableAddressDescriptor(true)
+          .await();
+
+      sc.assertParamValues(Collections.singletonList("ADDRESS_DESCRIPTORS"), "extra_computations");
+    }
+  }
+
   /** Testing Address Descriptors in reverse geocode. */
   @Test
   public void testReverseGeocodeWithAddressDescriptors() throws Exception {
@@ -1236,6 +1309,9 @@ public class GeocodingApiTest {
       assertEquals(AddressComponentType.WARD, results[3].addressComponents[0].types[2]);
 
       sc.assertParamValue(location.toUrlValue(), "latlng");
+      sc.assertParamValues(Collections.singletonList("ADDRESS_DESCRIPTORS"), "extra_computations");
+      sc.assertParamValues(Collections.emptyList(), "enable_address_descriptor");
+      assertEquals("/maps/api/geocode/json", sc.path());
 
       assertNotNull(response.addressDescriptor);
       assertEquals("ChIJvUbrwCCoAWARX2QiHCsn5A4", response.addressDescriptor.landmarks[0].placeId);
