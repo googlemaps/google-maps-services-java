@@ -19,6 +19,7 @@ import static com.google.maps.TestUtils.retrieveBody;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.maps.FindPlaceFromTextRequest.InputType;
@@ -681,6 +682,57 @@ public class PlacesApiTest {
       sc.assertParamValue(PlaceAutocompleteType.ESTABLISHMENT.toString(), "types");
       sc.assertParamValue(ComponentFilter.country("AU").toString(), "components");
       sc.assertParamValue(session.toUrlValue(), "sessiontoken");
+    }
+  }
+
+  @Test
+  public void testPlaceAutocompleteWithIndividualType() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(placesApiPlaceAutocomplete)) {
+      PlacesApi.placeAutocomplete(sc.context, "Sydney", new SessionToken())
+          .types(PlaceAutocompleteType.CITIES)
+          .placeTypes(PlaceType.AIRPORT)
+          .await();
+
+      sc.assertParamValue("airport", "types");
+    }
+  }
+
+  @Test
+  public void testPlaceAutocompleteWithFiveTypes() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(placesApiPlaceAutocomplete)) {
+      PlacesApi.placeAutocomplete(sc.context, "Sydney", new SessionToken())
+          .placeTypes(
+              PlaceType.CAFE,
+              PlaceType.BOOK_STORE,
+              PlaceType.BANK,
+              PlaceType.PARK,
+              PlaceType.MUSEUM)
+          .await();
+
+      sc.assertParamValue("cafe|book_store|bank|park|museum", "types");
+    }
+  }
+
+  @Test
+  @SuppressWarnings("deprecation") // PlaceType.ESTABLISHMENT is a collection filter.
+  public void testPlaceAutocompleteRejectsInvalidTypes() throws Exception {
+    try (LocalTestServerContext sc = new LocalTestServerContext(placesApiPlaceAutocomplete)) {
+      PlaceAutocompleteRequest request =
+          PlacesApi.placeAutocomplete(sc.context, "Sydney", new SessionToken());
+      assertThrows(IllegalArgumentException.class, () -> request.placeTypes());
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> request.placeTypes(PlaceType.AIRPORT, PlaceType.ESTABLISHMENT));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              request.placeTypes(
+                  PlaceType.CAFE,
+                  PlaceType.BOOK_STORE,
+                  PlaceType.BANK,
+                  PlaceType.PARK,
+                  PlaceType.MUSEUM,
+                  PlaceType.AIRPORT));
     }
   }
 
