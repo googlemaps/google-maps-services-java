@@ -26,7 +26,9 @@ import com.google.maps.model.AutocompletePrediction;
 import com.google.maps.model.ComponentFilter;
 import com.google.maps.model.LatLng;
 import com.google.maps.model.PlaceAutocompleteType;
+import com.google.maps.model.PlaceType;
 import java.io.Serializable;
+import java.util.Arrays;
 import java.util.UUID;
 
 /**
@@ -179,6 +181,26 @@ public class PlaceAutocompleteRequest
    */
   public PlaceAutocompleteRequest types(PlaceAutocompleteType types) {
     return param("types", types);
+  }
+
+  /**
+   * Restricts results to places matching any of the given types, replacing any previous type
+   * filter. For a single type collection such as cities, use {@link #types(PlaceAutocompleteType)}.
+   *
+   * @param types One to five place types, for example {@link PlaceType#AIRPORT}.
+   * @return Returns this {@code PlaceAutocompleteRequest} for call chaining.
+   * @throws IllegalArgumentException if the number of types is invalid or establishment is combined
+   *     with another type.
+   */
+  @SuppressWarnings("deprecation") // ESTABLISHMENT is still a valid single autocomplete filter.
+  public PlaceAutocompleteRequest placeTypes(PlaceType... types) {
+    if (types.length < 1 || types.length > 5) {
+      throw new IllegalArgumentException("Specify one to five place types.");
+    }
+    if (types.length > 1 && Arrays.asList(types).contains(PlaceType.ESTABLISHMENT)) {
+      throw new IllegalArgumentException("Establishment cannot be combined with other types.");
+    }
+    return param("types", join('|', types));
   }
 
   /**
